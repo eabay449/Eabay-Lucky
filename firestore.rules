@@ -1,0 +1,560 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened helpers ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'eabayesa@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isReqString(data, field, minLen, maxLen) {
+      return field in data && data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+    }
+
+    function isHttpsOrEmpty(data, field, maxLen) {
+      return !(field in data) || (
+        data[field] is string &&
+        data[field].size() <= maxLen &&
+        (data[field] == '' || data[field].matches('^https?://.*') || data[field].matches('^/src/assets/.*'))
+      );
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+        isReqString(data, 'email', 5, 160) &&
+        data.role in ['super_admin', 'verifier'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'role', 'displayName', 'email', 'phoneVerified', 'accountStatus', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'displayName', 'email', 'photoUrl', 'phoneVerified', 'accountStatus', 'popiaConsentAt', 'dataRetentionYears', 'marketingOptIn', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.role in ['customer', 'business_owner', 'admin'] &&
+        isReqString(data, 'displayName', 1, 120) &&
+        isReqString(data, 'email', 3, 160) &&
+        isHttpsOrEmpty(data, 'photoUrl', 1000) &&
+        data.phoneVerified is bool &&
+        data.accountStatus in ['active', 'suspended'] &&
+        (!('popiaConsentAt' in data) || data.popiaConsentAt is timestamp) &&
+        (!('dataRetentionYears' in data) || (data.dataRetentionYears is number && data.dataRetentionYears >= 1 && data.dataRetentionYears <= 10)) &&
+        (!('marketingOptIn' in data) || data.marketingOptIn is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserIdentity(data) {
+      return data.keys().hasAll(['ownerId', 'fullLegalName', 'phone', 'whatsapp', 'streetNameAndNumber', 'houseNumber', 'fullAddress', 'idType', 'verificationStatus', 'phoneVerified', 'popiaConsent', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'fullLegalName', 'phone', 'whatsapp', 'streetNameAndNumber', 'houseNumber', 'fullAddress', 'idType', 'encryptedIdNumber', 'idIv', 'idAuthTag', 'idMaskedPreview', 'verificationStatus', 'phoneVerified', 'phoneVerifiedAt', 'popiaConsent', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isReqString(data, 'fullLegalName', 2, 160) &&
+        isReqString(data, 'phone', 6, 40) &&
+        isReqString(data, 'whatsapp', 6, 40) &&
+        isReqString(data, 'streetNameAndNumber', 2, 200) &&
+        isReqString(data, 'houseNumber', 1, 40) &&
+        isReqString(data, 'fullAddress', 5, 400) &&
+        data.idType in ['sa_id', 'passport', 'none'] &&
+        isOptString(data, 'encryptedIdNumber', 512) &&
+        isOptString(data, 'idIv', 128) &&
+        isOptString(data, 'idAuthTag', 128) &&
+        isOptString(data, 'idMaskedPreview', 40) &&
+        data.verificationStatus in ['unverified', 'pending', 'verified', 'rejected'] &&
+        data.phoneVerified is bool &&
+        isOptString(data, 'phoneVerifiedAt', 60) &&
+        data.popiaConsent is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBusiness(data) {
+      return data.keys().hasAll(['ownerId', 'businessName', 'description', 'businessPhone', 'businessWhatsapp', 'businessEmail', 'city', 'country', 'verificationStatus', 'isFeatured', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'businessName', 'description', 'logoUrl', 'bannerUrl', 'businessPhone', 'businessWhatsapp', 'businessEmail', 'city', 'country', 'verificationStatus', 'isFeatured', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isReqString(data, 'businessName', 2, 140) &&
+        isReqString(data, 'description', 10, 1200) &&
+        isHttpsOrEmpty(data, 'logoUrl', 1000) &&
+        isHttpsOrEmpty(data, 'bannerUrl', 1000) &&
+        isReqString(data, 'businessPhone', 6, 40) &&
+        isReqString(data, 'businessWhatsapp', 6, 40) &&
+        isReqString(data, 'businessEmail', 5, 160) &&
+        isReqString(data, 'city', 2, 100) &&
+        isReqString(data, 'country', 2, 80) &&
+        data.verificationStatus in ['pending', 'approved', 'rejected', 'suspended'] &&
+        data.isFeatured is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessVerification(data) {
+      return data.keys().hasAll(['ownerId', 'businessId', 'fullLegalName', 'businessAddress', 'streetAndHouse', 'country', 'idType', 'encryptedIdNumber', 'idIv', 'idAuthTag', 'idMaskedPreview', 'popiaConsent', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'businessId', 'fullLegalName', 'businessAddress', 'streetAndHouse', 'country', 'idType', 'encryptedIdNumber', 'idIv', 'idAuthTag', 'idMaskedPreview', 'regNumber', 'regDocName', 'regDocUrl', 'verificationDocName', 'verificationDocUrl', 'storageMode', 'reviewNotes', 'popiaConsent', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.businessId) &&
+        isReqString(data, 'fullLegalName', 2, 160) &&
+        isReqString(data, 'businessAddress', 5, 400) &&
+        isReqString(data, 'streetAndHouse', 2, 200) &&
+        isReqString(data, 'country', 2, 80) &&
+        data.idType in ['sa_id', 'passport'] &&
+        isReqString(data, 'encryptedIdNumber', 8, 512) &&
+        isReqString(data, 'idIv', 8, 128) &&
+        isReqString(data, 'idAuthTag', 8, 128) &&
+        isReqString(data, 'idMaskedPreview', 4, 40) &&
+        isOptString(data, 'regNumber', 80) &&
+        isOptString(data, 'regDocName', 200) &&
+        isHttpsOrEmpty(data, 'regDocUrl', 1000) &&
+        isOptString(data, 'verificationDocName', 200) &&
+        isHttpsOrEmpty(data, 'verificationDocUrl', 1000) &&
+        (!('storageMode' in data) || data.storageMode in ['firebase_storage', 'external_link', 'reference_only']) &&
+        isOptString(data, 'reviewNotes', 600) &&
+        data.popiaConsent is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCompetition(data) {
+      return data.keys().hasAll(['ownerId', 'businessId', 'businessName', 'title', 'description', 'category', 'prizeValue', 'ticketPrice', 'totalNumbers', 'soldCount', 'drawDate', 'status', 'isFeatured', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'businessId', 'businessName', 'title', 'description', 'category', 'prizeValue', 'ticketPrice', 'totalNumbers', 'soldCount', 'drawDate', 'primaryImageUrl', 'specs', 'status', 'isFeatured', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.businessId) &&
+        isReqString(data, 'businessName', 2, 140) &&
+        isReqString(data, 'title', 3, 160) &&
+        isReqString(data, 'description', 10, 2000) &&
+        data.category in ['cars', 'watches', 'solar', 'tech', 'prizes', 'lifestyle'] &&
+        data.prizeValue is number && data.prizeValue >= 1 && data.prizeValue <= 100000000 &&
+        data.ticketPrice is number && data.ticketPrice >= 1 && data.ticketPrice <= 1000000 &&
+        data.totalNumbers is number && data.totalNumbers >= 10 && data.totalNumbers <= 100000 &&
+        data.soldCount is number && data.soldCount >= 0 && data.soldCount <= data.totalNumbers &&
+        isReqString(data, 'drawDate', 4, 60) &&
+        isHttpsOrEmpty(data, 'primaryImageUrl', 1000) &&
+        isOptString(data, 'specs', 1000) &&
+        data.status in ['draft', 'pending_approval', 'approved', 'featured', 'closed', 'rejected'] &&
+        data.isFeatured is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMediaItem(data) {
+      return data.keys().hasAll(['ownerId', 'businessId', 'title', 'sourceType', 'mediaKind', 'provider', 'url', 'isEmbeddable', 'isFeaturedAd', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'businessId', 'competitionId', 'title', 'caption', 'sourceType', 'mediaKind', 'provider', 'url', 'embedUrl', 'storagePath', 'isEmbeddable', 'isFeaturedAd', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.businessId) &&
+        isOptString(data, 'competitionId', 128) &&
+        isReqString(data, 'title', 2, 160) &&
+        isOptString(data, 'caption', 500) &&
+        data.sourceType in ['direct_upload', 'external_link'] &&
+        data.mediaKind in ['image', 'video', 'logo', 'profile'] &&
+        data.provider in ['firebase_storage', 'youtube', 'tiktok', 'whatsapp', 'vimeo', 'direct_image', 'direct_video', 'external_other'] &&
+        isReqString(data, 'url', 5, 1200) &&
+        (data.url.matches('^https?://.*') || data.url.matches('^/src/assets/.*')) &&
+        isHttpsOrEmpty(data, 'embedUrl', 1200) &&
+        isOptString(data, 'storagePath', 500) &&
+        data.isEmbeddable is bool &&
+        data.isFeaturedAd is bool &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEntry(data) {
+      return data.keys().hasAll(['competitionId', 'competitionTitle', 'businessId', 'businessOwnerId', 'customerId', 'customerName', 'customerPhone', 'selectedNumbers', 'totalAmount', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['competitionId', 'competitionTitle', 'businessId', 'businessOwnerId', 'customerId', 'customerName', 'customerPhone', 'selectedNumbers', 'totalAmount', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.competitionId) &&
+        isReqString(data, 'competitionTitle', 2, 160) &&
+        isValidId(data.businessId) &&
+        isValidId(data.businessOwnerId) &&
+        isValidId(data.customerId) &&
+        isReqString(data, 'customerName', 2, 140) &&
+        isReqString(data, 'customerPhone', 6, 40) &&
+        data.selectedNumbers is list &&
+        data.selectedNumbers.size() >= 1 &&
+        data.selectedNumbers.size() <= 20 &&
+        data.selectedNumbers[0] is number &&
+        data.totalAmount is number && data.totalAmount >= 1 &&
+        data.status in ['reserved', 'confirmed', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientId', 'title', 'message', 'kind', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly(['recipientId', 'title', 'message', 'kind', 'isRead', 'createdAt']) &&
+        isValidId(data.recipientId) &&
+        isReqString(data, 'title', 2, 140) &&
+        isReqString(data, 'message', 2, 600) &&
+        data.kind in ['info', 'approval', 'security', 'entry'] &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPlatformAd(data) {
+      return data.keys().hasAll(['ownerId', 'businessId', 'businessName', 'title', 'subtitle', 'mediaUrl', 'provider', 'sourceType', 'placement', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'businessId', 'businessName', 'title', 'subtitle', 'mediaUrl', 'embedUrl', 'provider', 'sourceType', 'ctaLabel', 'targetCompetitionId', 'placement', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.businessId) &&
+        isReqString(data, 'businessName', 2, 140) &&
+        isReqString(data, 'title', 2, 160) &&
+        isReqString(data, 'subtitle', 4, 300) &&
+        isReqString(data, 'mediaUrl', 5, 1200) &&
+        (data.mediaUrl.matches('^https?://.*') || data.mediaUrl.matches('^/src/assets/.*')) &&
+        isHttpsOrEmpty(data, 'embedUrl', 1200) &&
+        data.provider in ['firebase_storage', 'youtube', 'tiktok', 'whatsapp', 'vimeo', 'direct_image', 'direct_video', 'external_other'] &&
+        data.sourceType in ['direct_upload', 'external_link'] &&
+        isOptString(data, 'ctaLabel', 60) &&
+        isOptString(data, 'targetCompetitionId', 128) &&
+        data.placement in ['hero', 'video_showcase', 'banner'] &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---- Admins collection ----
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdmin(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(uid) && isValidAdmin(incoming()) && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // ---- Users (non-ID profile metadata) ----
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().role in ['customer', 'business_owner'] && incoming().accountStatus == 'active')
+        );
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(uid) &&
+            incoming().role == existing().role &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'phoneVerified', 'popiaConsentAt', 'dataRetentionYears', 'marketingOptIn', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+
+      // ---- Strictly isolated PII & encrypted ID subcollection ----
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(uid) && docId == 'identity' && (isOwner(uid) || isAdmin());
+        allow list: if false;
+        allow create: if isVerifiedUser() && isValidId(uid) && docId == 'identity' && isValidUserIdentity(incoming()) &&
+          incoming().ownerId == uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isOwner(uid) && incoming().verificationStatus in ['unverified', 'pending']));
+        allow update: if isVerifiedUser() && isValidId(uid) && docId == 'identity' && isValidUserIdentity(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(uid) &&
+              incoming().verificationStatus in ['unverified', 'pending'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'fullLegalName', 'phone', 'whatsapp', 'streetNameAndNumber', 'houseNumber',
+                'fullAddress', 'idType', 'encryptedIdNumber', 'idIv', 'idAuthTag',
+                'idMaskedPreview', 'verificationStatus', 'phoneVerified', 'phoneVerifiedAt',
+                'popiaConsent', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(uid) && docId == 'identity' && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // ---- Businesses (Public Showcase, zero ID/residential PII) ----
+    match /businesses/{businessId} {
+      allow get: if isValidId(businessId) && (
+        existing().verificationStatus == 'approved' ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
+      allow list: if existing().verificationStatus == 'approved' ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()));
+      allow create: if isVerifiedUser() && isValidId(businessId) && isValidBusiness(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerId == request.auth.uid && incoming().verificationStatus == 'pending' && incoming().isFeatured == false)
+        );
+      allow update: if isVerifiedUser() && isValidId(businessId) && isValidBusiness(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().verificationStatus == existing().verificationStatus &&
+            incoming().isFeatured == existing().isFeatured &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'businessName', 'description', 'logoUrl', 'bannerUrl',
+              'businessPhone', 'businessWhatsapp', 'businessEmail', 'city', 'country', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(businessId);
+
+      // ---- Strictly isolated Business Verification Vault ----
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(businessId) && docId == 'verification' && (
+          isAdmin() ||
+          existing().ownerId == request.auth.uid
+        );
+        allow list: if false;
+        allow create: if isVerifiedUser() && isValidId(businessId) && docId == 'verification' &&
+          isValidBusinessVerification(incoming()) &&
+          incoming().businessId == businessId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/businesses/$(businessId)) &&
+          (isAdmin() || incoming().ownerId == request.auth.uid);
+        allow update: if isVerifiedUser() && isValidId(businessId) && docId == 'verification' &&
+          isValidBusinessVerification(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().businessId == existing().businessId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'fullLegalName', 'businessAddress', 'streetAndHouse', 'country',
+                'idType', 'encryptedIdNumber', 'idIv', 'idAuthTag', 'idMaskedPreview',
+                'regNumber', 'regDocName', 'regDocUrl', 'verificationDocName', 'verificationDocUrl',
+                'storageMode', 'popiaConsent', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isAdmin() && isValidId(businessId) && docId == 'verification';
+      }
+    }
+
+    // ---- Competitions (Requires approved business to create) ----
+    match /competitions/{compId} {
+      allow get: if isValidId(compId) && (
+        existing().status in ['approved', 'featured', 'closed'] ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
+      allow list: if existing().status in ['approved', 'featured', 'closed'] ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()));
+      allow create: if isVerifiedUser() && isValidId(compId) && isValidCompetition(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().ownerId == request.auth.uid &&
+            incoming().status in ['draft', 'pending_approval'] &&
+            incoming().isFeatured == false &&
+            incoming().soldCount == 0 &&
+            exists(/databases/$(database)/documents/businesses/$(incoming().businessId)) &&
+            get(/databases/$(database)/documents/businesses/$(incoming().businessId)).data.ownerId == request.auth.uid &&
+            get(/databases/$(database)/documents/businesses/$(incoming().businessId)).data.verificationStatus == 'approved'
+          )
+        );
+      allow update: if isVerifiedUser() && isValidId(compId) && isValidCompetition(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().businessId == existing().businessId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status != 'closed' &&
+            existing().ownerId == request.auth.uid &&
+            incoming().isFeatured == existing().isFeatured &&
+            incoming().status in ['draft', 'pending_approval'] &&
+            incoming().soldCount == existing().soldCount &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'category', 'prizeValue', 'ticketPrice',
+              'totalNumbers', 'drawDate', 'primaryImageUrl', 'specs', 'status', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().status in ['approved', 'featured'] &&
+            incoming().soldCount > existing().soldCount &&
+            incoming().soldCount <= existing().totalNumbers &&
+            incoming().soldCount - existing().soldCount <= 20 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(compId);
+    }
+
+    // ---- Media Items (Direct uploads + External links) ----
+    match /mediaItems/{mediaId} {
+      allow get: if isValidId(mediaId) && (
+        existing().status == 'approved' ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
+      allow list: if existing().status == 'approved' ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()));
+      allow create: if isVerifiedUser() && isValidId(mediaId) && isValidMediaItem(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerId == request.auth.uid && incoming().status == 'pending' && incoming().isFeaturedAd == false)
+        );
+      allow update: if isVerifiedUser() && isValidId(mediaId) && isValidMediaItem(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().businessId == existing().businessId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().status == 'pending' &&
+            incoming().isFeaturedAd == existing().isFeaturedAd &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'competitionId', 'title', 'caption', 'sourceType', 'mediaKind',
+              'provider', 'url', 'embedUrl', 'storagePath', 'isEmbeddable', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(mediaId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Entries (Customer lucky numbers, atomically synced with soldCount) ----
+    match /entries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (
+        existing().customerId == request.auth.uid ||
+        existing().businessOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().customerId == request.auth.uid ||
+        existing().businessOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser() && isValidId(entryId) && isValidEntry(incoming()) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'reserved' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/competitions/$(incoming().competitionId)) &&
+        get(/databases/$(database)/documents/competitions/$(incoming().competitionId)).data.status in ['approved', 'featured'] &&
+        getAfter(/databases/$(database)/documents/competitions/$(incoming().competitionId)).data.soldCount ==
+          get(/databases/$(database)/documents/competitions/$(incoming().competitionId)).data.soldCount + incoming().selectedNumbers.size();
+      allow update: if isVerifiedUser() && isValidId(entryId) && isValidEntry(incoming()) &&
+        incoming().competitionId == existing().competitionId &&
+        incoming().businessId == existing().businessId &&
+        incoming().businessOwnerId == existing().businessOwnerId &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().businessOwnerId == request.auth.uid &&
+            existing().status == 'reserved' &&
+            incoming().status in ['confirmed', 'cancelled'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(entryId);
+    }
+
+    // ---- Notifications ----
+    match /notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && (existing().recipientId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().recipientId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(notifId) && isValidNotification(incoming()) &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || incoming().recipientId == request.auth.uid);
+      allow update: if isVerifiedUser() && isValidId(notifId) && isValidNotification(incoming()) &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (existing().recipientId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']))
+        );
+      allow delete: if isSignedIn() && isValidId(notifId) && (existing().recipientId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Homepage Platform Advertisements ----
+    match /platformAds/{adId} {
+      allow get: if isValidId(adId) && (
+        existing().status == 'approved' ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
+      allow list: if existing().status == 'approved' ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()));
+      allow create: if isVerifiedUser() && isValidId(adId) && isValidPlatformAd(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerId == request.auth.uid && incoming().status == 'pending')
+        );
+      allow update: if isVerifiedUser() && isValidId(adId) && isValidPlatformAd(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().businessId == existing().businessId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subtitle', 'mediaUrl', 'embedUrl', 'provider',
+              'sourceType', 'ctaLabel', 'targetCompetitionId', 'placement', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(adId);
+    }
+  }
+}

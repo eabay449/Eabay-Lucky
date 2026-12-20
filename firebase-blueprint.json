@@ -1,0 +1,260 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Authorized Super Admin record enabling RBAC verification checks.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["super_admin", "verifier"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Account metadata and role assignment without sensitive ID or residential PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["customer", "business_owner", "admin"] },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "photoUrl": { "type": "string", "maxLength": 1000 },
+        "phoneVerified": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"] },
+        "popiaConsentAt": { "type": "string", "format": "date-time" },
+        "dataRetentionYears": { "type": "number" },
+        "marketingOptIn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "displayName", "email", "phoneVerified", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "UserIdentityPrivate": {
+      "title": "User Identity Private",
+      "description": "POPIA-isolated personal identity, residential address, and AES-256-GCM encrypted ID/passport fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullLegalName": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 40 },
+        "streetNameAndNumber": { "type": "string", "maxLength": 200 },
+        "houseNumber": { "type": "string", "maxLength": 40 },
+        "fullAddress": { "type": "string", "maxLength": 400 },
+        "idType": { "type": "string", "enum": ["sa_id", "passport", "none"] },
+        "encryptedIdNumber": { "type": "string", "maxLength": 512 },
+        "idIv": { "type": "string", "maxLength": 128 },
+        "idAuthTag": { "type": "string", "maxLength": 128 },
+        "idMaskedPreview": { "type": "string", "maxLength": 40 },
+        "verificationStatus": { "type": "string", "enum": ["unverified", "pending", "verified", "rejected"] },
+        "phoneVerified": { "type": "boolean" },
+        "phoneVerifiedAt": { "type": "string", "maxLength": 60 },
+        "popiaConsent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullLegalName", "phone", "whatsapp", "streetNameAndNumber", "houseNumber", "fullAddress", "idType", "verificationStatus", "phoneVerified", "popiaConsent", "createdAt", "updatedAt"]
+    },
+    "BusinessPublic": {
+      "title": "Business Public Profile",
+      "description": "Publicly viewable verified business information with no personal identity or residential PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "logoUrl": { "type": "string", "maxLength": 1000 },
+        "bannerUrl": { "type": "string", "maxLength": 1000 },
+        "businessPhone": { "type": "string", "maxLength": 40 },
+        "businessWhatsapp": { "type": "string", "maxLength": 40 },
+        "businessEmail": { "type": "string", "maxLength": 160 },
+        "city": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 80 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "isFeatured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessName", "description", "businessPhone", "businessWhatsapp", "businessEmail", "city", "country", "verificationStatus", "isFeatured", "createdAt", "updatedAt"]
+    },
+    "BusinessVerificationPrivate": {
+      "title": "Business Verification Vault",
+      "description": "Restricted identity and company registration documents for business verification personnel only.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullLegalName": { "type": "string", "maxLength": 160 },
+        "businessAddress": { "type": "string", "maxLength": 400 },
+        "streetAndHouse": { "type": "string", "maxLength": 200 },
+        "country": { "type": "string", "maxLength": 80 },
+        "idType": { "type": "string", "enum": ["sa_id", "passport"] },
+        "encryptedIdNumber": { "type": "string", "maxLength": 512 },
+        "idIv": { "type": "string", "maxLength": 128 },
+        "idAuthTag": { "type": "string", "maxLength": 128 },
+        "idMaskedPreview": { "type": "string", "maxLength": 40 },
+        "regNumber": { "type": "string", "maxLength": 80 },
+        "regDocName": { "type": "string", "maxLength": 200 },
+        "regDocUrl": { "type": "string", "maxLength": 1000 },
+        "verificationDocName": { "type": "string", "maxLength": 200 },
+        "verificationDocUrl": { "type": "string", "maxLength": 1000 },
+        "storageMode": { "type": "string", "enum": ["firebase_storage", "external_link", "reference_only"] },
+        "reviewNotes": { "type": "string", "maxLength": 600 },
+        "popiaConsent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessId", "fullLegalName", "businessAddress", "streetAndHouse", "country", "idType", "encryptedIdNumber", "idIv", "idAuthTag", "idMaskedPreview", "popiaConsent", "createdAt", "updatedAt"]
+    },
+    "Competition": {
+      "title": "Competition Listing",
+      "description": "Prize or product competition published by an approved verified business.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "maxLength": 140 },
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["cars", "watches", "solar", "tech", "prizes", "lifestyle"] },
+        "prizeValue": { "type": "number" },
+        "ticketPrice": { "type": "number" },
+        "totalNumbers": { "type": "number" },
+        "soldCount": { "type": "number" },
+        "drawDate": { "type": "string", "maxLength": 60 },
+        "primaryImageUrl": { "type": "string", "maxLength": 1000 },
+        "specs": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["draft", "pending_approval", "approved", "featured", "closed", "rejected"] },
+        "isFeatured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessId", "businessName", "title", "description", "category", "prizeValue", "ticketPrice", "totalNumbers", "soldCount", "drawDate", "status", "isFeatured", "createdAt", "updatedAt"]
+    },
+    "MediaItem": {
+      "title": "Media Item",
+      "description": "Direct Firebase Storage upload or external provider media link (YouTube, TikTok, WhatsApp, image/video host).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "competitionId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "caption": { "type": "string", "maxLength": 500 },
+        "sourceType": { "type": "string", "enum": ["direct_upload", "external_link"] },
+        "mediaKind": { "type": "string", "enum": ["image", "video", "logo", "profile"] },
+        "provider": { "type": "string", "enum": ["firebase_storage", "youtube", "tiktok", "whatsapp", "vimeo", "direct_image", "direct_video", "external_other"] },
+        "url": { "type": "string", "maxLength": 1200 },
+        "embedUrl": { "type": "string", "maxLength": 1200 },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "isEmbeddable": { "type": "boolean" },
+        "isFeaturedAd": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessId", "title", "sourceType", "mediaKind", "provider", "url", "isEmbeddable", "isFeaturedAd", "status", "createdAt", "updatedAt"]
+    },
+    "Entry": {
+      "title": "Competition Entry",
+      "description": "Customer lucky number selection for a competition with minimal transaction contact data.",
+      "type": "object",
+      "properties": {
+        "competitionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "competitionTitle": { "type": "string", "maxLength": 160 },
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessOwnerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 140 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "selectedNumbers": { "type": "array", "description": "Max 20 integer lucky numbers" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["reserved", "confirmed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["competitionId", "competitionTitle", "businessId", "businessOwnerId", "customerId", "customerName", "customerPhone", "selectedNumbers", "totalAmount", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Account, verification, approval, or entry alert delivered to a specific recipient.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 600 },
+        "kind": { "type": "string", "enum": ["info", "approval", "security", "entry"] },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "title", "message", "kind", "isRead", "createdAt"]
+    },
+    "PlatformAd": {
+      "title": "Platform Advertisement",
+      "description": "Admin-approved homepage advertisement or promotional video spotlight.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "maxLength": 140 },
+        "title": { "type": "string", "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "mediaUrl": { "type": "string", "maxLength": 1200 },
+        "embedUrl": { "type": "string", "maxLength": 1200 },
+        "provider": { "type": "string", "enum": ["firebase_storage", "youtube", "tiktok", "whatsapp", "vimeo", "direct_image", "direct_video", "external_other"] },
+        "sourceType": { "type": "string", "enum": ["direct_upload", "external_link"] },
+        "ctaLabel": { "type": "string", "maxLength": 60 },
+        "targetCompetitionId": { "type": "string", "maxLength": 128 },
+        "placement": { "type": "string", "enum": ["hero", "video_showcase", "banner"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessId", "businessName", "title", "subtitle", "mediaUrl", "provider", "sourceType", "placement", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized verification and super-admin records."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Core user account role, avatar, and POPIA consent state."
+    },
+    "/users/{uid}/private/identity": {
+      "schema": { "$ref": "#/entities/UserIdentityPrivate" },
+      "description": "Strictly isolated PII and AES-256-GCM encrypted ID/passport record."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/BusinessPublic" },
+      "description": "Public business profile with zero personal ID or residential address exposure."
+    },
+    "/businesses/{businessId}/private/verification": {
+      "schema": { "$ref": "#/entities/BusinessVerificationPrivate" },
+      "description": "Confidential business verification vault restricted to owner and admins."
+    },
+    "/competitions/{compId}": {
+      "schema": { "$ref": "#/entities/Competition" },
+      "description": "Competition and prize listings gated by approved business verification."
+    },
+    "/mediaItems/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Direct Storage uploads and external provider media links (YouTube, TikTok, WhatsApp)."
+    },
+    "/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/Entry" },
+      "description": "Customer lucky number entries accessible only to customer, business owner, and admin."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Targeted notifications readable only by the intended recipient or admin."
+    },
+    "/platformAds/{adId}": {
+      "schema": { "$ref": "#/entities/PlatformAd" },
+      "description": "Admin-approved homepage advertisements and promotional videos."
+    }
+  }
+}

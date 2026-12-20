@@ -1,0 +1,6 @@
+{
+  "name": "EABAY LUCKY",
+  "description": "Verified South African competitions, prize showcase, business verification, and dual media upload platform with POPIA-compliant identity protection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
